@@ -28,6 +28,7 @@ Readings over MQTT-SN (a device on Wi-Fi sending compact packets) are the next s
 | `GET /api/devices/<id>` | one device, its latest readings and settings |
 | `GET /api/devices/<id>/readings?from=&to=&step=` | readings of a time range (ms); with `step`, averages per step |
 | `GET /api/devices/<id>/live` | server-sent events: each reading as it comes |
+| `GET /api/live` | server-sent events of every device, with `device` in each message |
 | `GET /api/modules` | the modules the sandbox shows, with their widget and enricher |
 
 ## Limits

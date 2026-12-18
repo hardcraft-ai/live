@@ -34,7 +34,7 @@ export function createApp(options = {}) {
   const store = cfg.store ?? openStore(cfg.db ?? ':memory:');
   let modules = loadModules(cfg.moduleDirs ?? []);
   const buckets = new Map();                 // device -> { tokens, t }
-  const listeners = new Map();               // device -> Set<res>
+  const listeners = new Map();               // device -> Set<res>; '*' -> every device's readings
   const now = cfg.now ?? (() => Date.now());
 
   const active = (d) => d.showcase || (d.last ?? d.created) > now() - cfg.quietDays * DAY;
@@ -74,6 +74,16 @@ export function createApp(options = {}) {
 
   function notify(id, msg) {
     for (const res of listeners.get(id) ?? []) res.write(`data: ${JSON.stringify(msg)}\n\n`);
+    if (!store.device(id)?.hidden) for (const res of listeners.get('*') ?? []) res.write(`data: ${JSON.stringify({ device: id, ...msg })}\n\n`);
+  }
+
+  function stream(req, res, key) {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Access-Control-Allow-Origin': '*' });
+    res.write(': live\n\n');
+    const set = listeners.get(key) ?? new Set();
+    set.add(res); listeners.set(key, set);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    req.on('close', () => { clearInterval(ping); set.delete(res); if (!set.size) listeners.delete(key); });
   }
 
   function addReadings(d, body) {
@@ -155,6 +165,7 @@ export function createApp(options = {}) {
       return send(res, 200, mod.files[x[2]], TYPES['.js']);
     }
     if (m === 'GET' && p === '/api/modules') return send(res, 200, [...modules.values()].map(moduleInfo), undefined, read);
+    if (m === 'GET' && p === '/api/live') return stream(req, res, '*');
     if (m === 'GET' && p === '/api/devices') return send(res, 200, store.devices().filter(listed).map((d) => publicDevice(d)), undefined, read);
     if (m === 'POST' && p === '/api/devices') {
       const b = (await body(req, cfg.maxBody)) ?? {};
@@ -205,13 +216,7 @@ export function createApp(options = {}) {
       if (m === 'GET' && rest === '/live') {
         const d = store.device(id);
         if (!d || d.hidden) throw new Fail(404, 'no such device');
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', ...read });
-        res.write(': live\n\n');
-        const set = listeners.get(id) ?? new Set();
-        set.add(res); listeners.set(id, set);
-        const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
-        req.on('close', () => { clearInterval(ping); set.delete(res); if (!set.size) listeners.delete(id); });
-        return;
+        return stream(req, res, id);
       }
     }
     if (m === 'POST' && (x = p.match(/^\/api\/admin\/devices\/([a-z0-9]{1,16})$/))) {

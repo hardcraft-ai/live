@@ -5,6 +5,7 @@ const root = document.getElementById('devices');
 const devices = await fetch('/api/devices').then((r) => r.json());
 const catalogue = await modules();
 root.innerHTML = devices.length ? '' : '<p class="mute">No devices yet.</p>';
+const streams = new Map();                       // device -> { card, feeds, d }: one stream for the whole page
 for (const d of devices) {
   const card = document.createElement('article');
   card.className = 'card';
@@ -19,17 +20,16 @@ for (const d of devices) {
     card.append(box);
     mount(box, driver, { latest: d.latest?.[driver], settings: null, feed: (cb) => feeds.set(driver, cb) });
   }
-  const es = new EventSource(`/api/devices/${encodeURIComponent(d.id)}/live`);
-  es.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
-    for (const [driver, r] of Object.entries(msg.readings ?? {})) {
-      feeds.get(driver)?.({ reading: { [driver]: r.raw }, enriched: r.enriched });
-      d.last = r.t;
-    }
-    card.querySelector('.ago').textContent = ago(d.last);
-    card.querySelector('.dot').classList.add('on');
-  };
+  streams.set(d.id, { card, feeds, d });
 }
+const es = new EventSource('/api/live');
+es.onmessage = (e) => {
+  const msg = JSON.parse(e.data), x = streams.get(msg.device);
+  if (!x) return;
+  for (const [driver, r] of Object.entries(msg.readings ?? {})) { x.feeds.get(driver)?.({ reading: { [driver]: r.raw }, enriched: r.enriched }); x.d.last = r.t; }
+  x.card.querySelector('.ago').textContent = ago(x.d.last);
+  x.card.querySelector('.dot').classList.add('on');
+};
 setInterval(() => document.querySelectorAll('.card').forEach((c, i) => {
   if (devices[i]) c.querySelector('.ago').textContent = ago(devices[i].last);
 }), 10_000);

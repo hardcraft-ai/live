@@ -122,6 +122,20 @@ test('live: a reading reaches a listener', async () => {
   ctl.abort();
 });
 
+test('live: one stream carries every device', async () => {
+  const { id, key } = (await call('POST', '/api/devices', { name: 'all', modules: ['demo'] })).body;
+  const ctl = new AbortController();
+  const reader = (await fetch(`${base}/api/live`, { signal: ctl.signal })).body.getReader();
+  await reader.read();
+  await call('POST', `/api/devices/${id}/readings`, { demo: { count: 9 } }, key);
+  let got = '';
+  while (!got.includes('data:')) got += new TextDecoder().decode((await reader.read()).value);
+  const msg = JSON.parse(got.split('data: ')[1]);
+  assert.equal(msg.device, id);
+  assert.deepEqual(msg.readings.demo.enriched, { value: 9 });
+  ctl.abort();
+});
+
 test('pages and files: served with a content security policy, no path escapes', async () => {
   const r = await fetch(`${base}/`);
   assert.equal(r.status, 200);
