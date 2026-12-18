@@ -29,6 +29,7 @@ const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').tr
 
 class Fail extends Error { constructor(status, message) { super(message); this.status = status; } }
 
+export { Fail };
 export function createApp(options = {}) {
   const cfg = { ...DEFAULTS, ...options };
   const store = cfg.store ?? openStore(cfg.db ?? ':memory:');
@@ -63,10 +64,10 @@ export function createApp(options = {}) {
       page: `https://modulecraft.hardcraft.ai/modules/${m.id}/` };
   }
 
-  function owned(req, id) {
+  const bearer = (req) => (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+  function owned(req, id, key = bearer(req)) {
     const d = store.device(id);
     if (!d) throw new Fail(404, 'no such device');
-    const key = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
     if (!store.keyOk(d, key)) throw new Fail(401, 'wrong key');
     if (!active(d)) throw new Fail(410, 'the key has expired: the device was quiet too long');
     return d;
@@ -103,6 +104,13 @@ export function createApp(options = {}) {
     store.touch(d.id, t);
     notify(d.id, { readings: out });
     return out;
+  }
+
+  // A device's readings, from HTTP or from MQTT: the key, then the rate, then the readings
+  function ingest(id, key, b) {
+    const d = owned(null, id, key);
+    if (!take(id)) throw new Fail(429, `at most ${cfg.perSecond} reading a second`);
+    return addReadings(d, b);
   }
 
   // Readings of a time range, in steps: numbers of `enriched` (and of `raw`) averaged per step and module
@@ -155,7 +163,13 @@ export function createApp(options = {}) {
   async function route(req, res) {
     const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
     let x;
-    const read = { 'Access-Control-Allow-Origin': '*' };
+    const read = {};
+    if (p.startsWith('/api/') && !p.startsWith('/api/admin/')) {
+      // any page may use the API (keys are bearer tokens, never cookies): the craftcore IDE sends a device's readings from the browser
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      if (m === 'OPTIONS') return send(res, 204, '', 'text/plain', { 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' });
+    }
     if (m === 'GET' && p === '/') return file(res, 'index.html');
     if (m === 'GET' && /^\/d\/[a-z0-9]{1,16}$/.test(p)) return file(res, 'device.html');
     if (m === 'GET' && (x = p.match(/^\/web\/([\w.-]+)$/))) return file(res, x[1]);
@@ -190,11 +204,7 @@ export function createApp(options = {}) {
         return send(res, 200, { ...publicDevice(d), settings: store.settings(id) }, undefined, read);
       }
       if (m === 'DELETE' && rest === '') { owned(req, id); store.deleteDevice(id); return send(res, 200, { deleted: id }); }
-      if (m === 'POST' && rest === '/readings') {
-        const d = owned(req, id);
-        if (!take(id)) throw new Fail(429, `at most ${cfg.perSecond} reading a second`);
-        return send(res, 201, addReadings(d, await body(req, cfg.maxBody)));
-      }
+      if (m === 'POST' && rest === '/readings') return send(res, 201, ingest(id, bearer(req), await body(req, cfg.maxBody)));
       if (m === 'GET' && rest === '/readings') {
         const d = store.device(id);
         if (!d || d.hidden) throw new Fail(404, 'no such device');
@@ -240,6 +250,7 @@ export function createApp(options = {}) {
   pruner.unref();
   server.on('close', () => clearInterval(pruner));
   server.store = store;
+  server.ingest = (id, key, b) => ingest(id, key, b);
   server.reloadModules = () => { modules = loadModules(cfg.moduleDirs ?? []); return modules.size; };
   return server;
 }
