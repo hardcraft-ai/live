@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# A made-up module for the tests: the reading's count, doubled by a setting.
+id = "demo-counter"
+name = "Demo counter"
+what = "a count"
+version = "0.1.0"
+
+[driver]
+name = "demo"
+
+[host]
+command = "++demo json"
+enrich = "enrich.js"
+widget = "widget.js"
