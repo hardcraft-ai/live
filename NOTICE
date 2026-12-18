@@ -1,0 +1,6 @@
+Copyright the live authors. Licensed under the Apache License 2.0 (LICENSE).
+
+This repository holds only its own work. It has no dependencies; it runs on Node.js.
+
+The widgets and enrichers it shows come from ModuleCraft modules (github.com/hardcraft-ai/modulecraft), under their
+own licences; they are fetched, not copied here.
