@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# A made-up module for the tests: the reading's count, doubled by a setting.
+id = "demo-slow"
+name = "Demo slow"
+what = "a count"
+version = "0.1.0"
+
+[driver]
+name = "slow"
+
+[host]
+command = "++slow json"
+enrich = "enrich.js"

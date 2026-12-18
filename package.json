@@ -1,0 +1,14 @@
+{
+  "name": "live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A public sandbox: devices made in the browser IDE send their readings, visitors watch them",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --experimental-sqlite --no-warnings=ExperimentalWarning server/main.mjs",
+    "test": "node --experimental-sqlite --no-warnings=ExperimentalWarning --test tests/*.test.mjs"
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/hardcraft-ai/live.git" }
+}
