@@ -18,7 +18,18 @@ This is a proof of concept: the API below is what devices use, and it grows as r
 4. **Gone.** A device quiet for 7 days leaves the list and its key expires; `DELETE /api/devices/<id>` with the key
    takes it away at once.
 
-Readings over MQTT-SN (a device on Wi-Fi sending compact packets) are the next step.
+**Over MQTT.** A device on Wi-Fi can send the same readings to `mqtts://live.hardcraft.ai:8883` (TLS, with SNI; no user
+name or password), topic `live/<id>/readings`, with its key inside the JSON:
+
+```json
+{ "key": "<the key>", "si1151": { "lux": 312.4, "white": 4711, "ir": 1234, "gain": 5, "hsig": 0, "over": false } }
+```
+
+Anyone may publish there, but only the service reads, so the key is seen by no one else. A refused message gets no answer
+(MQTT has no reply), so try the key with the HTTP API first. The same rate applies.
+
+From a browser, the API answers any origin: the [craftcore IDE](https://github.com/hardcraft-ai/craftcore) has a
+**Send to live** button that makes a device and sends the readings of the board on its serial port.
 
 ## Reading
 
