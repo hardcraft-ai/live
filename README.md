@@ -4,6 +4,8 @@ A public sandbox for devices made with Hardcraft's browser IDE: a device sends i
 a page, each shown with its modules' own widgets. A few devices are always on in our home office; the rest are what
 visitors make. Later, instruments of a lab network join the same page.
 
+Part of [Hardcraft](https://hardcraft.ai), beside its [browser IDE](https://hardcraft.ai/ide/).
+
 This is a proof of concept: the API below is what devices use, and it grows as real needs show.
 
 ## How a device gets here
